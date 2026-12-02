@@ -129,6 +129,9 @@ function Invoke-SQLQuery {
         [parameter(Mandatory = $true)]
         $SqlQuery,
 
+        [parameter(Mandatory = $false)]
+        [hashtable]$Parameters,
+
         [parameter(Mandatory = $true)]
         [ref]$Data
     )
@@ -160,6 +163,12 @@ function Invoke-SQLQuery {
         $SqlCmd = [System.Data.SqlClient.SqlCommand]::new()
         $SqlCmd.Connection = $SqlConnection
         $SqlCmd.CommandText = $SqlQuery
+
+        # Pass values as parameters so they never become part of the SQL text
+        foreach ($key in $Parameters.Keys) {
+            $value = if ($null -eq $Parameters[$key]) { [System.DBNull]::Value } else { $Parameters[$key] }
+            $null = $SqlCmd.Parameters.AddWithValue("@$key", $value)
+        }
 
         # Set the data adapter
         $SqlAdapter = [System.Data.SqlClient.SqlDataAdapter]::new()
@@ -213,9 +222,9 @@ try {
         # Check if attribute is in table
         $actionMessage = "querying row in table [$table] where [$($attributeName)] = [$($actionContext.Data.$attributeName)]"
 
-        $attributeValue = $actionContext.Data.$attributeName -Replace "'", "''"
+        $attributeValue = $actionContext.Data.$attributeName
 
-        $querySelect = "SELECT * FROM [$table] WHERE [attributeName] = '$attributeName' AND [attributeValue] = '$attributeValue'"
+        $querySelect = "SELECT * FROM [$table] WHERE [attributeName] = @attributeName AND [attributeValue] = @attributeValue"
 
         $querySelectSplatParams = @{
             ConnectionString = $actionContext.configuration.connectionString
@@ -223,6 +232,7 @@ try {
             Username         = $actionContext.configuration.username
             Password         = $actionContext.configuration.password
             SqlQuery         = $querySelect
+            Parameters       = @{ attributeName = $attributeName; attributeValue = $attributeValue }
             ErrorAction      = "Stop"
         }
         
@@ -301,10 +311,12 @@ try {
                     whenDeleted    = $null
                 }
 
-                # Enclose Property Names with brackets [] & Enclose Property Values with single quotes ''
+                # Enclose Property Names with brackets [] & pass Property Values as parameters
                 $queryInsertProperties = $("[" + (($insertObject.PSObject.Properties.Name) -join "],[") + "]")
-                $queryInsertValues = $(($insertObject.PSObject.Properties.Value | ForEach-Object { if ($_ -ne 'null' -and $null -ne $_) { "'$_'" } else { 'null' } }) -join ',')
-                $queryInsert = "INSERT INTO $table ($($queryInsertProperties)) VALUES ($($queryInsertValues))"
+                $queryInsertValues = $(($insertObject.PSObject.Properties.Name | ForEach-Object { "@$_" }) -join ',')
+                $queryInsert = "INSERT INTO [$table] ($($queryInsertProperties)) VALUES ($($queryInsertValues))"
+                $queryInsertParameters = @{}
+                $insertObject.PSObject.Properties | ForEach-Object { $queryInsertParameters[$_.Name] = $_.Value }
 
                 $queryInsertSplatParams = @{
                     ConnectionString = $actionContext.configuration.connectionString
@@ -312,6 +324,7 @@ try {
                     Username         = $actionContext.configuration.username
                     Password         = $actionContext.configuration.password
                     SqlQuery         = $queryInsert
+                    Parameters       = $queryInsertParameters
                     ErrorAction      = "Stop"
                 }
 
@@ -348,16 +361,11 @@ try {
 
                 $actionMessage = "updating [employeeId] to [$($updateObject.employeeId)] and [whenDeleted] to [$($updateObject.whenDeleted)] for row in table [$table] where [$($attributeName)] = [$($actionContext.Data.$attributeName)]"
 
-                # Build SET clause from updateObject properties
-                $queryUpdateSet = "SET " + (($updateObject.PSObject.Properties | ForEach-Object { 
-                            if ($_.Value -eq $null) { 
-                                "[$($_.Name)]=null" 
-                            }
-                            else { 
-                                "[$($_.Name)]='$($_.Value)'" 
-                            } 
-                        }) -join ', ')
-                $queryUpdate = "UPDATE [$table] $queryUpdateSet WHERE [attributeValue] = '$attributeValue' AND [attributeName] = '$attributeName'"
+                # Build SET clause from updateObject properties (values are passed as parameters)
+                $queryUpdateSet = "SET " + (($updateObject.PSObject.Properties | ForEach-Object { "[$($_.Name)]=@$($_.Name)" }) -join ', ')
+                $queryUpdate = "UPDATE [$table] $queryUpdateSet WHERE [attributeValue] = @attributeValue AND [attributeName] = @attributeName"
+                $queryUpdateParameters = @{ attributeName = $attributeName; attributeValue = $attributeValue }
+                $updateObject.PSObject.Properties | ForEach-Object { $queryUpdateParameters[$_.Name] = $_.Value }
 
                 $queryUpdateSplatParams = @{
                     AccessToken      = $accessToken
@@ -365,6 +373,7 @@ try {
                     Password         = $actionContext.configuration.password
                     ConnectionString = $actionContext.configuration.connectionString
                     SqlQuery         = $queryUpdate
+                    Parameters       = $queryUpdateParameters
                     ErrorAction      = "Stop"
                 }
                     
