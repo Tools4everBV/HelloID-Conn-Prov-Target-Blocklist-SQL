@@ -271,6 +271,8 @@ function Invoke-SQLQuery {
 #endregion functions
 
 try {
+    $actionMessage = "connecting to SQL blocklist"
+
     # Determine authentication method based on configuration
     if ($eRef.configuration.azureSqlAuthentication -eq $true) {
         $certificate = Get-MSEntraCertificate -CertificateBase64String $eRef.configuration.azureSqlAppCertificateBase64String -CertificatePassword $eRef.configuration.azureSqlAppCertificatePassword
@@ -281,6 +283,7 @@ try {
     }
 
     # Validate that correlation attribute is mapped and has a value
+    $actionMessage = "validating correlation attribute"
     if ([string]::IsNullOrEmpty($correlationAttribute.accountFieldName)) {
         throw "Correlation attribute 'accountFieldName' is not configured. This is a mandatory configuration setting."
     }
@@ -329,6 +332,7 @@ try {
                 }
             }
             
+            $actionMessage = "checking if property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] is unique in table [$table]"
             $querySelect = "SELECT * FROM [$table] WHERE $whereClause"
 
             $querySelectSplatParams = @{
@@ -417,8 +421,12 @@ try {
             }
         }
     }
+
+    # Set Success to true
+    $success = $true
 }
 catch {
+    $success = $false
     $ex = $PSItem
     
     $auditMessage = "Error $($actionMessage). Error: $($ex.Exception.Message)"
@@ -430,11 +438,6 @@ catch {
     Write-Error $auditMessage
 }
 finally {
-    # Check if auditLogs contains errors, if no errors are found, set success to true
-    if (-not($auditLogs.IsError -contains $true)) {
-        $success = $true
-    }
-
     $nonUniqueFields = @($nonUniqueFields | Sort-Object -Unique)
 
     # Send results

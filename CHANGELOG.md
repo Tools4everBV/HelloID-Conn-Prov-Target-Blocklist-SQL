@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file. The format 
 ### Fixed
 
 - Fixed duplicate "Person is using property ... themselves" log lines in the UniquenessCheck/* scripts when a cross-check returned multiple rows for the same value.
+- Fixed `$success` in `UniquenessCheck/uniquenessCheckAdChecksSql.ps1` and `uniquenessCheckAdChecksSqlAndAd.ps1`: it was always `$true` because it relied on an undefined `$auditLogs`. It is now set to `$true` at the end of the `try` and to `$false` in the `catch`.
+- Fixed empty `$actionMessage` in the uniqueness check error messages and empty values in the `create.ps1` and `update.ps1` update error message.
 
 ## [2.2.1] - 2026-10-16
 
