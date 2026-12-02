@@ -333,14 +333,14 @@ try {
             
             "Update" {
                 # Update row - clear whenDeleted and update employeeId (either for current employee or reusing expired row)
-                $actionMessage = "updating [employeeId] to [$($updateObject.employeeId)] and [whenDeleted] to [$($updateObject.whenDeleted)] for row in table [$table] where [$($attributeName)] = [$($actionContext.Data.$attributeName)]"
-
                 # Create new object for update
                 $updateObject = [PSCustomObject]@{
                     employeeId  = $actionContext.Data.employeeId
                     whenDeleted = $null
                     whenUpdated = (Get-Date -Format "yyyy-MM-ddTHH:mm:ss.fff")
                 }
+
+                $actionMessage = "updating [employeeId] to [$($updateObject.employeeId)] and [whenDeleted] to [$($updateObject.whenDeleted)] for row in table [$table] where [$($attributeName)] = [$($actionContext.Data.$attributeName)]"
 
                 # Build SET clause from updateObject properties
                 $queryUpdateSet = "SET " + (($updateObject.PSObject.Properties | ForEach-Object { 
