@@ -504,11 +504,16 @@ try {
             Write-Verbose "Queried data from table [$table] for attribute [$($fieldToCheck.Name)] with cross-check. Query: $querySelect. Returned rows: $selectRowCount"
 
             if ($selectRowCount -gt 0) {
+                # A cross-check can return multiple rows for the same value; log self-usage only once
+                $selfUsageLogged = $false
                 foreach ($dbRow in $querySelectResult) {
                     # Check if the person is using the value themselves (based on correlation attribute)
                     if ($dbRow.($correlationAttribute.systemFieldName) -eq $actionContext.Data.($correlationAttribute.accountFieldName)) {
                         if ($allowSelfUsage) {
-                            Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves in SQL blocklist. Continuing with Entra ID availability check."
+                            if (-not $selfUsageLogged) {
+                                Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves in SQL blocklist. Continuing with Entra ID availability check."
+                                $selfUsageLogged = $true
+                            }
                         }
                         else {
                             # Self-usage is not allowed - treat as non-unique

@@ -347,11 +347,16 @@ try {
 
             # Check property uniqueness with retention period logic
             if ($selectRowCount -gt 0) {
+                # A cross-check can return multiple rows for the same value; log self-usage only once
+                $selfUsageLogged = $false
                 foreach ($dbRow in $querySelectResult) {
                     # Check if the person is using the value themselves (based on correlation attribute)
                     if ($dbRow.($correlationAttribute.systemFieldName) -eq $a.($correlationAttribute.accountFieldName)) {
                         if ($allowSelfUsage) {
-                            Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves."
+                            if (-not $selfUsageLogged) {
+                                Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves."
+                                $selfUsageLogged = $true
+                            }
                         }
                         else {
                             # Self-usage is not allowed - treat as non-unique
