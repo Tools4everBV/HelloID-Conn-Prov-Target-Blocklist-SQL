@@ -158,7 +158,7 @@ The account reference is populated with the `employeeId` property during the Cre
 - **Cross-check validation**: The `uniquenessCheckAdChecksSql.ps1` script supports `crossCheckOn` configuration to validate uniqueness across different attribute types (e.g., checking if an email address already exists as a proxy address).
 - **keepInSyncWith functionality**: When configured, non-unique status cascades across related fields automatically.
 - **Skip optimization**: Once a field is marked non-unique, redundant database queries are automatically skipped.
-- **SQL query safety**: All scripts use proper SQL escaping for single quotes to prevent SQL injection.
+- **SQL query safety**: All scripts pass values as SQL parameters (`Invoke-SQLQuery -Parameters`) instead of building them into the query text, which prevents SQL injection and errors on values with single quotes.
 - **Azure SQL authentication**: When `Use Azure SQL authentication` is enabled, the connector obtains an OAuth 2.0 access token from MS Entra ID using a certificate-based client assertion (JWT). This token is passed directly to the SQL connection and is valid for 1 hour. The username and password settings are ignored in this mode.
 
 ## Development resources

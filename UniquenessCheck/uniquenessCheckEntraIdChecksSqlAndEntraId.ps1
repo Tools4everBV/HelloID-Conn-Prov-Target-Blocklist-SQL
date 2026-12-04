@@ -294,6 +294,9 @@ function Invoke-SQLQuery {
         [parameter(Mandatory = $true)]
         $SqlQuery,
 
+        [parameter(Mandatory = $false)]
+        [hashtable]$Parameters,
+
         [parameter(Mandatory = $true)]
         [ref]$Data
     )
@@ -325,6 +328,12 @@ function Invoke-SQLQuery {
         $SqlCmd = [System.Data.SqlClient.SqlCommand]::new()
         $SqlCmd.Connection = $SqlConnection
         $SqlCmd.CommandText = $SqlQuery
+
+        # Pass values as parameters so they never become part of the SQL text
+        foreach ($key in $Parameters.Keys) {
+            $value = if ($null -eq $Parameters[$key]) { [System.DBNull]::Value } else { $Parameters[$key] }
+            $null = $SqlCmd.Parameters.AddWithValue("@$key", $value)
+        }
 
         # Set the data adapter
         $SqlAdapter = [System.Data.SqlClient.SqlDataAdapter]::new()
@@ -467,24 +476,27 @@ try {
             # Remove smtp: prefix for proxyAddresses/emailAddresses
             $fieldToCheckAccountValue = $fieldToCheckAccountValue -replace '(?i)^smtp:', ''
 
-            # Escape single quotes to prevent SQL errors and injection for values like "in 't veld"
-            $sqlAccountValue = $fieldToCheckAccountValue.Replace("'", "''")
-
-            # Build WHERE clause starting with the primary field
-            $whereClause = "[attributeName] = '$($fieldToCheck.Value.systemFieldName)' AND [attributeValue] = '$sqlAccountValue'"
+            # Build WHERE clause starting with the primary field (values are passed as parameters)
+            $whereClause = "[attributeName] = @attributeName AND [attributeValue] = @attributeValue"
+            $sqlParameters = @{ attributeName = $($fieldToCheck.Value.systemFieldName); attributeValue = $fieldToCheckAccountValue }
+            $crossCheckIndex = 0
 
             # Add cross-check conditions if configured
             if (@($fieldToCheck.Value.crossCheckOn).Count -ge 1) {
                 foreach ($fieldToCrossCheckOn in $fieldToCheck.Value.crossCheckOn) {
                     $crossCheckSystemFieldName = $fieldsToCheck.$fieldToCrossCheckOn.systemFieldName
 
+                    $crossCheckIndex++
+                    $sqlParameters["crossCheckName$crossCheckIndex"] = $crossCheckSystemFieldName
+
                     # Custom check for exchangeOnline.emailAddresses to prefix value with 'smtp:'
                     if ($fieldToCrossCheckOn -eq 'exchangeOnline.emailAddresses') {
-                        $whereClause = $whereClause + " OR ([attributeName] = '$crossCheckSystemFieldName' AND [attributeValue] = 'smtp:$sqlAccountValue')"
+                        $sqlParameters["crossCheckValue$crossCheckIndex"] = "smtp:$fieldToCheckAccountValue"
                     }
                     else {
-                        $whereClause = $whereClause + " OR ([attributeName] = '$crossCheckSystemFieldName' AND [attributeValue] = '$sqlAccountValue')"
+                        $sqlParameters["crossCheckValue$crossCheckIndex"] = $fieldToCheckAccountValue
                     }
+                    $whereClause = $whereClause + " OR ([attributeName] = @crossCheckName$crossCheckIndex AND [attributeValue] = @crossCheckValue$crossCheckIndex)"
                 }
             }
 
@@ -495,6 +507,7 @@ try {
                 Username         = $actionContext.Configuration.username
                 Password         = $actionContext.Configuration.password
                 SqlQuery         = $querySelect
+                Parameters       = $sqlParameters
                 ErrorAction      = "Stop"
             }
 
@@ -504,11 +517,16 @@ try {
             Write-Verbose "Queried data from table [$table] for attribute [$($fieldToCheck.Name)] with cross-check. Query: $querySelect. Returned rows: $selectRowCount"
 
             if ($selectRowCount -gt 0) {
+                # A cross-check can return multiple rows for the same value; log self-usage only once
+                $selfUsageLogged = $false
                 foreach ($dbRow in $querySelectResult) {
                     # Check if the person is using the value themselves (based on correlation attribute)
                     if ($dbRow.($correlationAttribute.systemFieldName) -eq $actionContext.Data.($correlationAttribute.accountFieldName)) {
                         if ($allowSelfUsage) {
-                            Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves in SQL blocklist. Continuing with Entra ID availability check."
+                            if (-not $selfUsageLogged) {
+                                Write-Information "Person is using property [$($fieldToCheck.Name)] with value [$fieldToCheckAccountValue] themselves in SQL blocklist. Continuing with Entra ID availability check."
+                                $selfUsageLogged = $true
+                            }
                         }
                         else {
                             # Self-usage is not allowed - treat as non-unique
