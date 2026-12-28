@@ -2,12 +2,13 @@
 
 All notable changes to this project will be documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.2.2] - 2026-12-02
+## [2.2.2] - 2026-12-28
 
 ### Changed
 
 - SQL queries in `create.ps1`, `update.ps1`, `delete.ps1`, `UniquenessCheck/*` and `GenerateUniqueData/example.create.ps1` now pass values as SQL parameters (`Invoke-SQLQuery -Parameters`) instead of building them into the query text. This replaces the manual single-quote escaping.
 - `create.ps1` and `update.ps1` no longer return the quote-escaped value (for example `O''Leary`) in `outputContext.Data`; they return the original value.
+- The `employeeId` field in `fieldMapping.json` is now also mapped for the `Update` action. If the `employeeId` of a person changes, the account data in HelloID shows the new value, while the rows in the blocklist table keep the original `employeeId`.
 
 ### Fixed
 

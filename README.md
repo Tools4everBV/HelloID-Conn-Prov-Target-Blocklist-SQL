@@ -129,7 +129,7 @@ The correlation configuration is not used or required in this connector.
 
 The field mapping can be imported by using the `fieldMapping.json` file.
 
-- `employeeId` is only mapped for the **Create** action
+- `employeeId` is mapped for the **Create** and **Update** actions
 - Attributes (Mail, SamAccountName, UserPrincipalName) are mapped for **Create**, **Update**, and **Delete** actions
 - All fields use `StoreInAccountData: true`
 
@@ -154,6 +154,7 @@ The account reference is populated with the `employeeId` property during the Cre
 - **Automatic restore**: If a person is re-enabled and their previous attribute value is still blocked, the Create action automatically restores it by clearing the `whenDeleted` timestamp.
 - **Retention period configuration**: Use `RetentionPeriod (days)` to specify how long values remain blocked after deletion. Setting this to `999999` effectively makes the retention permanent.
 - **Self-usage control**: The `uniquenessCheckAdChecksSql.ps1` script includes an `$allowSelfUsage` configuration. When set to `$false`, even a person's own existing values are treated as non-unique, forcing complete value regeneration. This is useful for migration scenarios or when implementing new naming conventions.
+- **Changed employeeId**: If the `employeeId` of a person changes, the account data in HelloID shows the new value, while the rows in the blocklist table keep the original `employeeId`.
 - **Multiple records handling**: The Update action will issue a warning if multiple records with the same `attributeName` and `attributeValue` are found.
 - **Cross-check validation**: The `uniquenessCheckAdChecksSql.ps1` script supports `crossCheckOn` configuration to validate uniqueness across different attribute types (e.g., checking if an email address already exists as a proxy address).
 - **keepInSyncWith functionality**: When configured, non-unique status cascades across related fields automatically.
