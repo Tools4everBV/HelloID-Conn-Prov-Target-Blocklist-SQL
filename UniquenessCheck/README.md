@@ -94,4 +94,4 @@ Configuration fields:
 
 - Script-specific mappings can differ between the three script variants.
 - If a field is already marked non-unique, the scripts skip redundant checks for better performance.
-- The SQL check logic escapes single quotes in values before building queries.
+- The SQL check logic passes values as SQL parameters, so values with single quotes (for example `O'Leary`) are handled safely.

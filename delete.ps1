@@ -128,6 +128,9 @@ function Invoke-SQLQuery {
         [parameter(Mandatory = $true)]
         $SqlQuery,
 
+        [parameter(Mandatory = $false)]
+        [hashtable]$Parameters,
+
         [parameter(Mandatory = $true)]
         [ref]$Data
     )
@@ -159,6 +162,12 @@ function Invoke-SQLQuery {
         $SqlCmd = [System.Data.SqlClient.SqlCommand]::new()
         $SqlCmd.Connection = $SqlConnection
         $SqlCmd.CommandText = $SqlQuery
+
+        # Pass values as parameters so they never become part of the SQL text
+        foreach ($key in $Parameters.Keys) {
+            $value = if ($null -eq $Parameters[$key]) { [System.DBNull]::Value } else { $Parameters[$key] }
+            $null = $SqlCmd.Parameters.AddWithValue("@$key", $value)
+        }
 
         # Set the data adapter
         $SqlAdapter = [System.Data.SqlClient.SqlDataAdapter]::new()
@@ -205,7 +214,7 @@ try {
         # Check if attribute is in table
         $actionMessage = "querying row in table [$table] where [attributeName] = [$($attributeName)] AND [employeeID] = [$($actionContext.References.Account)]"
 
-        $querySelect = "SELECT * FROM [$table] WHERE [attributeName] = '$attributeName' AND [employeeId] = '$($actionContext.References.Account)'"
+        $querySelect = "SELECT * FROM [$table] WHERE [attributeName] = @attributeName AND [employeeId] = @employeeId"
 
         $querySelectSplatParams = @{
             ConnectionString = $actionContext.configuration.connectionString
@@ -213,6 +222,7 @@ try {
             Username         = $actionContext.configuration.username
             Password         = $actionContext.configuration.password
             SqlQuery         = $querySelect
+            Parameters       = @{ attributeName = $attributeName; employeeId = $actionContext.References.Account }
             ErrorAction      = "Stop"
         }
 
@@ -241,16 +251,11 @@ try {
                         whenUpdated = (Get-Date -Format "yyyy-MM-ddTHH:mm:ss.fff")
                     }
 
-                    # Build SET clause from updateObject properties
-                    $queryUpdateSet = (($updateObject.PSObject.Properties | ForEach-Object { 
-                                if ($_.Value -eq $null) { 
-                                    "[$($_.Name)]=null" 
-                                }
-                                else { 
-                                    "[$($_.Name)]='$($_.Value)'" 
-                                } 
-                            }) -join ', ')
-                    $queryUpdate = "UPDATE [$table] SET $queryUpdateSet WHERE [attributeName] = '$attributeName' AND [attributeValue] = '$($dbCurrentRow.attributeValue)' AND [employeeId] = '$($actionContext.References.Account)'"
+                    # Build SET clause from updateObject properties (values are passed as parameters)
+                    $queryUpdateSet = (($updateObject.PSObject.Properties | ForEach-Object { "[$($_.Name)]=@$($_.Name)" }) -join ', ')
+                    $queryUpdate = "UPDATE [$table] SET $queryUpdateSet WHERE [attributeName] = @attributeName AND [attributeValue] = @attributeValue AND [employeeId] = @employeeId"
+                    $queryUpdateParameters = @{ attributeName = $attributeName; attributeValue = $dbCurrentRow.attributeValue; employeeId = $actionContext.References.Account }
+                    $updateObject.PSObject.Properties | ForEach-Object { $queryUpdateParameters[$_.Name] = $_.Value }
 
                     $queryUpdateSplatParams = @{
                         ConnectionString = $actionContext.configuration.connectionString
@@ -258,6 +263,7 @@ try {
                         Username         = $actionContext.configuration.username
                         Password         = $actionContext.configuration.password
                         SqlQuery         = $queryUpdate
+                        Parameters       = $queryUpdateParameters
                         ErrorAction      = "Stop"
                     }
 

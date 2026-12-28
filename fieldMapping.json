@@ -8,7 +8,8 @@
       "MappingActions": [
         {
           "MapForActions": [
-            "Create"
+            "Create",
+            "Update"
           ],
           "MappingMode": "Field",
           "Value": "\"Person.ExternalId\"",

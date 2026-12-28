@@ -50,6 +50,9 @@ function Invoke-SQLQuery {
         [parameter(Mandatory = $true)]
         $SqlQuery,
 
+        [parameter(Mandatory = $false)]
+        [hashtable]$Parameters,
+
         [parameter(Mandatory = $true)]
         [ref]$Data
     )
@@ -81,6 +84,12 @@ function Invoke-SQLQuery {
         $SqlCmd = [System.Data.SqlClient.SqlCommand]::new()
         $SqlCmd.Connection = $SqlConnection
         $SqlCmd.CommandText = $SqlQuery
+
+        # Pass values as parameters so they never become part of the SQL text
+        foreach ($key in $Parameters.Keys) {
+            $value = if ($null -eq $Parameters[$key]) { [System.DBNull]::Value } else { $Parameters[$key] }
+            $null = $SqlCmd.Parameters.AddWithValue("@$key", $value)
+        }
 
         # Set the data adapter
         $SqlAdapter = [System.Data.SqlClient.SqlDataAdapter]::new()
@@ -193,8 +202,10 @@ try {
     try {
         # Enclose Property Names with brackets []
         $queryInsertProperties = $("[" + ($account.PSObject.Properties.Name -join "],[") + "]")
-        # Enclose Property Values with single quotes ''
-        $queryInsertValues = $("'" + ($account.PSObject.Properties.Value -join "','") + "'")
+        # Pass Property Values as parameters
+        $queryInsertValues = $(($account.PSObject.Properties.Name | ForEach-Object { "@$_" }) -join ',')
+        $queryInsertParameters = @{}
+        $account.PSObject.Properties | ForEach-Object { $queryInsertParameters[$_.Name] = $_.Value }
 
         $queryInsert = "
         INSERT INTO $table
@@ -210,6 +221,7 @@ try {
                 Username         = $username
                 Password         = $password
                 SqlQuery         = $queryInsert
+                Parameters       = $queryInsertParameters
                 ErrorAction      = "Stop"
             }
 
